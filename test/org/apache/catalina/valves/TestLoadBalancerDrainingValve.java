@@ -41,7 +41,7 @@ import org.easymock.IMocksControl;
 public class TestLoadBalancerDrainingValve {
 
     @Parameters(name = "{index}: activation[{0}], validSessionID[{1}], expectInvokeNext[{2}], enableIgnore[{3}], " +
-            "queryString[{4}]")
+            "queryString[{4}], sessionUriParam[{7}]")
     public static Collection<Object[]> parameters() {
 
         String[] jkActivations = new String[] { "ACT", "DIS" };
@@ -57,8 +57,11 @@ public class TestLoadBalancerDrainingValve {
                     for (String queryString : queryStrings) {
                         for (Boolean secureRequest : booleans) {
                             for (Boolean secureSessionConfig : booleans) {
-                                parameterSets.add(new Object[] { jkActivation, validSessionId, expectInvokeNext,
-                                        enableIgnore, queryString, secureRequest, secureSessionConfig });
+                                for (Boolean sessionUriParam : booleans) {
+                                    parameterSets.add(new Object[] { jkActivation, validSessionId, expectInvokeNext,
+                                            enableIgnore, queryString, secureRequest, secureSessionConfig,
+                                            sessionUriParam });
+                                }
                             }
                         }
                     }
@@ -89,6 +92,9 @@ public class TestLoadBalancerDrainingValve {
 
     @Parameter(6)
     public boolean secureSessionConfig;
+
+    @Parameter(7)
+    public boolean sessionUriParam;
 
 
     @Test
@@ -135,8 +141,16 @@ public class TestLoadBalancerDrainingValve {
 
             cookies.add(cookie);
 
+            // A ;jsessionid path parameter between the leading slashes and the
+            // rest of the path must not result in a protocol-relative redirect
+            // (e.g. "/;jsessionid=x/test/path" must not redirect to "//test/path")
+            String pathParameter = "";
+            if (sessionUriParam) {
+                pathParameter = "/;" + sessionCookieName + "=" + sessionId;
+            }
+
             EasyMock.expect(request.getRequestedSessionId()).andStubReturn(sessionId);
-            EasyMock.expect(request.getRequestURI()).andStubReturn(requestURI);
+            EasyMock.expect(request.getRequestURI()).andStubReturn(pathParameter + requestURI);
             EasyMock.expect(request.getCookies()).andStubReturn(cookies.toArray(new Cookie[0]));
             EasyMock.expect(request.getContext()).andStubReturn(ctx);
             EasyMock.expect(ctx.getSessionCookieName()).andStubReturn(sessionCookieName);
